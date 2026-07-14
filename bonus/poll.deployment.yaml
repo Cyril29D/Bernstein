@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: poll
+  namespace: default
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: poll
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: poll
+    spec:
+      restartPolicy: Always
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values:
+                      - poll
+              topologyKey: "kubernetes.io/hostname"
+
+      containers:
+        - name: poll
+          image: epitechcontent/t-dop-600-poll:k8s
+
+          ports:
+            - containerPort: 80
+
+          envFrom:
+            - configMapRef:
+                name: redis-configmap
+
+          resources:
+            limits:
+              memory: "128M"
+

@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+ name: traefic
+ namespace: kube-public
+ labels:
+   app: traefic
+spec:
+ replicas: 2
+ selector:
+   matchLabels:
+     app: traefic
+ template:
+   metadata:
+     labels:
+       app: traefic
+   spec:
+     containers:
+       - name: traefic
+         image: traefik:2.7
+         args:
+         - --api.insecure=true
+         - --providers.kubernetesingress=true
+         - --entrypoints.web.address=:80
+         ports:
+           - name: http
+             containerPort: 80
+           - name: Admin dashboard
+             containerPort: 8080

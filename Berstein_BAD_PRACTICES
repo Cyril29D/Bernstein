@@ -1,0 +1,66 @@
+# Bad Practices Projet Bernstein
+
+---
+
+## 1. Secrets en base64 committés dans Git (a faire)
+
+Le sujet demande un fichier `postgres.secret.yaml` versionné dans le repository. Les valeurs d'un Secret Kubernetes sont encodées en base64, ce n'est **pas du chiffrement**. N'importe qui ayant accès au repo peut décoder les valeurs en une commande :
+
+```bash
+echo 'cG9zdGdyZXM=' | base64 --decode
+```
+
+**En prod**, on utilise des outils comme :
+- **Sealed Secrets**, chiffre les secrets côté client, seul le cluster peut les déchiffrer
+- **External Secrets Operator**, synchronise les secrets depuis AWS Secrets Manager, Vault, etc.
+- **SOPS**, chiffre les fichiers YAML avec des clés KMS avant de les committer
+
+---
+
+## 2. Tout déployé dans le namespace `default` (a faire)
+
+Le sujet place tous les services applicatifs (poll, worker, result, redis, postgres) dans le namespace `default`. En prod, ce namespace ne devrait rien contenir. L'isolation par namespace permet :
+- De séparer les environnements (prod, staging, dev) pour ne pas avoir toutes les configurations en désordre (comme si on mettait tout le backend d'un site dans un server.ts)
+- D'appliquer des quotas de ressources par namespace (mieux répartir la charge des ressources en fonction des différents environnements)
+- De restreindre les accès via RBAC par équipe ou par service (pour pas qu'un stagiaire ait accès aux secrets de prod et commit le tout en clair par exemple)
+- De supprimer un environnement entier proprement
+
+---
+
+## 3. Aucune probe configurée (a faire )
+
+Le sujet ne demande aucune liveness, readiness ou startup probe. Sans probe, Kubernetes considère qu'un pod est sain tant que le process principal tourne, même en cas de deadlock, boucle infinie ou connexion perdue à la base de données.
+
+**En prod**, chaque conteneur devrait avoir au minimum :
+- **Liveness probe**, vérifie que l'application est vivante, restart si échec (éviter de donner du doliprane à un zombie pour aller mieux)
+- **Readiness probe**, vérifie que l'application est prête à recevoir du trafic, la retire du Service si échec
+- **Startup probe**, protège les applications lentes au démarrage (comme le Worker Java)
+
+---
+
+## 4. Memory limits sans requests (a faire )
+
+Dans le sujet on exige des memory limits (128M pour poll/result, 256M pour worker) mais ne mentionne pas les requests. Sans requests, le scheduler Kubernetes ne peut pas prendre de décision sur le placement des pods donc il ne connaît pas leurs besoins réels en ressources (même si l'application en question est très légère).
+
+L'absence de CPU limits/requests est également une bad practice
+
+---
+
+## 5. Aucune Network Policy (a faire)
+
+Le sujet ne demande aucune Network Policy. Par défaut, tous les pods du cluster peuvent communiquer entre eux sans restriction. Donc ça signifie que le service `result` pourrait directement contacter `redis`, ou qu'un pod compromis pourrait scanner l'ensemble du réseau interne.
+
+En général on applique le principe du moindre privilège.
+
+
+---
+
+## 6. Traefik déployé dans kube-public (a faire )
+
+Le sujet place Traefik dans le namespace kube-public. Ce namespace est un namespace système réservé aux ressources lisibles par tous les utilisateurs du cluster (même les non authentifiés). Y placer un reverse proxy avec des droits RBAC étendus est un risque de sécurité.
+
+**En prod**, Traefik est déployé dans son propre namespace dédié (traefik, ingress-system, ou autre) avec des RBAC très limités.
+
+---
+
+## 7. (a faire HPA)
